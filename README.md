@@ -43,10 +43,13 @@ PakAgriVision/
 │   ├── validate_treatments.py # B3: checks treatments.json
 │   └── visualize_augmentations.py # A4: augmentation sanity check
 │
-├── scripts/                   # Utility and download automation scripts
-│   ├── download_weights.py    # Downloads & extracts baseline folder to runs/
+├── scripts/                   # Utility, launch, report & download automation scripts
+│   ├── download_weights.py    # Downloads & extracts baseline/field/YOLO weights
 │   ├── download_data.py       # Downloads & extracts curated dataset to data/raw/
-│   └── download_field_images.py # Downloads & extracts field images to data/raw/field/
+│   ├── download_field_images.py # Downloads & extracts field images to data/raw/field/
+│   ├── compile_report.py      # Compiles docs/report/main.tex → main.pdf
+│   ├── audit_report.py        # Audits report consistency and assets
+│   └── run_app.*              # Cross-platform app launch scripts
 │
 ├── data/                      # NEVER commit large data/folders
 │   ├── README.md              # Dataset download info, version, licence
@@ -74,13 +77,17 @@ PakAgriVision/
 ├── knowledge_base/            # COMMITTED
 │   ├── treatments.json        # 38 entries (curated JSON for treatment info)
 │   ├── schema.json            # JSON schema / required fields
+│   ├── kb_service.py          # Validated exact-class treatment retrieval service
 │   └── SOURCES.md            # Every citation (numbered list)
 │
 ├── src/                       # Reusable code
 │   ├── __init__.py
 │   ├── config.py              # Paths, seed=42, image size, ImageNet mean/std
+│   ├── inference.py           # Shared InferenceEngine & preprocessing pipeline
 │   ├── losses.py              # Cross-entropy with class weights & label smoothing
 │   ├── optim.py               # AdamW / SGD + cosine warmup scheduler
+│   ├── explainability/        # Grad-CAM visual attribution
+│   │   └── gradcam.py
 │   ├── models/                # Model architectures (ResNet-50 / EfficientNet-B0)
 │   │   ├── __init__.py
 │   │   └── classifier.py
@@ -104,20 +111,29 @@ PakAgriVision/
 ├── reports/                   # Figures used in LaTeX report (COMMITTED)
 │   └── figures/
 │
-├── tests/                     # Unit test suites
+├── tests/                     # Unit & integration test suites
 │   ├── test_data.py
 │   ├── test_dataset.py
 │   ├── test_data_quality.py
 │   ├── test_splits.py
 │   ├── test_treatments.py
-│   └── test_model.py
+│   ├── test_treatment_kb.py
+│   ├── test_model.py
+│   ├── test_inference.py
+│   ├── test_gradcam.py
+│   ├── test_app.py
+│   ├── test_app_integration.py
+│   └── test_delivery_tools.py
 │
 ├── docs/                      # LaTeX reports (COMMITTED)
 │   ├── proposal/              # Proposal .tex + compiled .pdf
 │   └── report/                # Final Deliverable 3 LaTeX report & compiled main.pdf
 │
 └── app/                       # Phase 5 Web Application & REST API
-    ├── app.py                 # Flask server & Two-Stage inference engine
+    ├── app.py                 # Flask server & REST API routes
+    ├── model_engine.py        # Two-Stage Cascade & Grad-CAM adapter
+    ├── treatment_advisor.py   # Confidence-aware advisory policy & safety gating
+    ├── static/                # Frontend assets (advisory.js)
     └── templates/             # Jinja2 dashboard UI (index.html)
 ```
 
@@ -251,7 +267,7 @@ python app/app.py
 Open **`http://127.0.0.1:5000`** in your browser. The application features:
 - **Two-Stage Cascade Inference**: YOLOv8n automatically detects and crops the leaf to eliminate background clutter, then ResNet-50 classifies pathology.
 - **Explainability**: Interactive Layer 4 Grad-CAM activation heatmap overlay with live alpha blending slider.
-- **Bilingual Actionable Advisories**: Complete organic and chemical treatment advice translated into Urdu and English.
+- **Bilingual UI & Sourced Advisories**: English/Urdu interface controls and confidence warnings paired with verified English agronomic treatment panels, product-label precautions, and source links.
 - **Crop Context Filtering**: Optional crop filter toggle chips to refine diagnostic priors.
 - **1-Click Viva Presets**: Instant testing on pre-loaded diseased and healthy field specimens.
 
@@ -265,6 +281,8 @@ pytest -v
 
 ```bash
 python scripts/compile_report.py
+# If no local LaTeX engine (pdflatex/tectonic) is installed:
+python scripts/compile_report.py --online
 # Or compile manually:
 cd docs/report && pdflatex main.tex
 ```
@@ -273,11 +291,11 @@ cd docs/report && pdflatex main.tex
 
 ## Team Contributions & Task Distribution (Phases 1 through 6)
 
-| Member | ID | Primary Responsibilities across Deliverables 1, 2, and 3 |
+| Member | ID & Handle | Primary Responsibilities across Deliverables 1, 2, and 3 |
 |---|---|---|
-| **Abdul Ahad** (Lead) | 24L-3029 | **D3:** Web application backend & REST API (`app/app.py`), single-page responsive UI (`app/templates/index.html`), Two-Stage Cascade integration with YOLO leaf cropping and crop-filtering, Grad-CAM interactive visualizer, app tests (`tests/test_app.py`), Deliverable 3 report compilation. <br>**D1-D2:** Model architectures (`src/models/`), losses (`src/losses.py`), optimizers (`src/optim.py`), experiment configs, baseline training, weights hosting. |
-| **M. Anas** | 24L-3004 | **D3:** ResNet-50 field-cropped model fine-tuning (`runs/field_cropped/best.pt`), dataset manifest generation for 8,418 leaf crops (`splits/field_cropped_train.csv`), test suite verification. <br>**D1-D2:** Training engine (`src/engine.py`), CLI orchestrator (`src/train.py`), hyperparameter tuning (`src/tune.py`), plotting (`src/plotting.py`), dataset loader & transforms (`src/data/`). |
-| **M. Babar Shahzad** | 24L-3047 | **D3:** YOLOv8n leaf detector training on PlantDoc annotations (`models/yolo/leaf_detector.pt`), domain adaptation benchmarking across all 6 model iterations on 93 field test images, latency profiling, bilingual Urdu translation dictionary. <br>**D1-D2:** Evaluation metrics suite (`src/metrics.py`), evaluation script (`src/evaluate.py`), error analysis, systematic bias check, field data collection, treatment knowledge base (`knowledge_base/`). |
+| **Abdul Ahad** (Lead) | 24L-3029 <br> `@ErenYeagerJinko` | **D3 (Phases 5–6):** YOLOv8n leaf detector training and deployment (`models/yolo/leaf_detector.pt`), ResNet-50 field-cropped specialization (`runs/field_cropped/best.pt`) and 8,418-crop dataset manifest (`splits/field_cropped_train.csv`), empirical domain adaptation benchmarking (24.7% $\rightarrow$ 80.7%), interactive single-page web dashboard and live webcam viewfinder (`app/templates/index.html`), report compilation and Deliverable 3 final documentation. <br>**D1–D2 (Phases 1–4):** ResNet-50 model architecture (`src/models/classifier.py`), custom classification head, class-weighted loss and label smoothing (`src/losses.py`), AdamW optimizer and cosine warmup scheduler (`src/optim.py`), model test suite (`tests/test_model.py`), YAML experiment configs (`configs/*.yaml`), baseline training execution (99.64% val acc), model weight download automation (`scripts/download_weights.py`), repository architecture, dependencies (`requirements.txt`), and full report drafting. |
+| **M. Anas** | 24L-3004 <br> `@Plagiaryze2` | **D3 (Phases 5–6):** Shared deep inference pipeline architecture (`src/inference.py`), Layer 4 Grad-CAM explainability module with memory-leak context managers (`src/explainability/gradcam.py`), inference engine integration, and test suites (`tests/test_inference.py`, `tests/test_gradcam.py`, `tests/test_app_integration.py`). <br>**D1–D2 (Phases 1–4):** Training engine loop with mixed precision and gradient clipping (`src/engine.py`), CLI training orchestrator with checkpointing (`src/train.py`), hyperparameter tuning harness (`src/tune.py`), engine unit tests (`tests/test_engine.py`), training curve visualization (`src/plotting.py`), dataset class and DataLoader factory (`src/data/dataset.py`), image transforms and augmentation pipeline (`src/data/transforms.py`), and data quality and deduplication scan (`src/data/quality.py`). |
+| **M. Babar Shahzad** | 24L-3047 <br> `@babarshahzad2005` | **D3 (Phases 5–6):** Treatment knowledge base retrieval service (`knowledge_base/kb_service.py`), confidence-aware treatment advisory policy with strict safety gating (`app/treatment_advisor.py`, `app/static/advisory.js`), Phase 5 deployment report writeup (`docs/report/sections/11_deployment_app.tex`), offline testing fixtures, launch scripts (`scripts/run_app.*`), report audit tool (`scripts/audit_report.py`), and treatment/delivery test suites (`tests/test_treatment_kb.py`, `tests/test_delivery_tools.py`). <br>**D1–D2 (Phases 1–4):** Evaluation metrics suite (`src/metrics.py`), CLI evaluation module (`src/evaluate.py`), metric tests (`tests/test_metrics.py`), error analysis and confusion matrix extraction (`src/analysis/error_analysis.py`), systematic Bias Check auditing (`src/analysis/bias_check.py`), field robustness image collection ($\ge 150$ images), field metadata mapping (`field_meta/`), and treatment knowledge base curation and JSON schema validation (`knowledge_base/`). |
 
 ---
 
@@ -286,7 +304,7 @@ cd docs/report && pdflatex main.tex
 1. **Two-Stage Cascade Classifier**: YOLOv8n leaf detector (100% field detection) + ResNet-50 cropped classifier achieving **80.65% Top-1** and **96.77% Top-3** field accuracy.
 2. **Phase 5 Web Application**: Production-ready Flask REST API and responsive agricultural dashboard at `http://127.0.0.1:5000`.
 3. **Explainability**: Real-time Layer 4 Grad-CAM activation overlays with interactive transparency control.
-4. **Treatment Engine**: Curated 38-class treatment advisory in English and Urdu covering biological controls, chemical remedies, dosages, and safety withdrawal periods.
+4. **Treatment Engine**: Validated 38-class treatment advisory with confidence-gated safety policies, English/Urdu UI controls and confidence warnings, product-label precautions, and verified extension source links.
 5. **Technical Report**: Comprehensive Deliverable 3 LaTeX report (`docs/report/main.pdf`) documenting the entire experimental progression and viva defense talking points.
 
 ---
